@@ -18,7 +18,7 @@ h1 { text-align: center; font-size: 1.3rem; margin-bottom: 4px; color: #0d47a1; 
 .shift-info { text-align: center; background: #e3f2fd; color: #1565c0; padding: 8px; border-radius: 8px; margin-bottom: 10px; font-size: 0.9rem; font-weight: 500; }
 .cash-box { background: #e8f5e9; border: 2px solid #2e7d32; border-radius: 12px; padding: 12px; margin-bottom: 10px; text-align: center; }
 .cash-box .amount { font-size: 1.7rem; font-weight: bold; color: #2e7d32; }
-.summary { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.summary { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.15); position: sticky; top: 0; z-index: 100; }
 .summary-row { display: flex; justify-content: space-between; margin: 3px 0; font-size: 0.92rem; }
 .cash { color: #2e7d32; font-weight: bold; }
 .credit { color: #f57c00; }
@@ -46,6 +46,7 @@ input, select { width: 100%; padding: 10px; margin: 6px 0; border: 1px solid #dd
 </head>
 <body>
 <h1>Eli Aseraf PAIS</h1>
+<p style="font-size:0.75rem; opacity:0.8; margin-top:2px;">פותח ע״י Eli Aseraf | גרסה 30.12.2026</p>
 <div class="subtitle">מעקב מכירות ומלאי חישגד • גרסה 2.2</div>
 <div id="shiftInfo" class="shift-info" style="display:none;"></div>
 
@@ -111,7 +112,26 @@ input, select { width: 100%; padding: 10px; margin: 6px 0; border: 1px solid #dd
   </div>
 </div>
 
-<!-- Confirm Reset Modal -->
+<!-- Receipt Scan Modal -->
+<div id="receiptModal" class="modal">
+  <div class="modal-box">
+    <h3 style="margin-bottom:10px;">סריקת קבלה</h3>
+    <p style="font-size:0.85rem; color:#666; margin-bottom:10px;">העלה תמונת קבלה והזן את הכמויות להוספה למלאי</p>
+    <input type="file" id="receiptImage" accept="image/*" style="margin-bottom:10px;">
+    <div id="receiptPreview" style="margin-bottom:10px; text-align:center;"></div>
+    <div id="receiptInputs"></div>
+    <button class="btn-stock" style="width:100%; margin-top:8px;" onclick="addFromReceipt()">הוסף למלאי</button>
+    <button class="btn-undo" style="width:100%; margin-top:6px;" onclick="closeReceiptScreen()">ביטול</button>
+  </div>
+</div>
+<div id="askResetModal" class="modal">
+  <div class="modal-box" style="text-align:center;">
+    <h3 style="margin-bottom:10px;">התחלת משמרת</h3>
+    <p style="margin-bottom:15px;">לאפס מלאי?</p>
+    <button class="btn-stock" style="width:100%; margin-bottom:8px;" onclick="startShift(true)">כן - אפס מלאי</button>
+    <button class="btn-undo" style="width:100%;" onclick="startShift(false)">לא - המשך עם מלאי קיים</button>
+  </div>
+</div>
 <div id="confirmResetModal" class="modal">
   <div class="modal-box" style="text-align:center;">
     <h3 style="margin-bottom:10px;">איפוס מלאי</h3>
@@ -154,11 +174,7 @@ function saveCards() {
 function askReset() {
   var name = document.getElementById('empName').value.trim();
   if (!name) { alert('יש להזין שם עובד'); return; }
-  if (confirm('לאפס מלאי ולהתחיל משמרת חדשה?\n\nכן = איפוס מלאי\nלא = המשך עם מלאי קיים')) {
-    startShift(true);
-  } else {
-    startShift(false);
-  }
+  document.getElementById('askResetModal').style.display = 'flex';
 }
 
 function startShift(reset) {
@@ -177,6 +193,7 @@ function startShift(reset) {
       saveCards();
     }
     document.getElementById('startModal').style.display = 'none';
+    document.getElementById('askResetModal').style.display = 'none';
     updateShiftInfo();
     if (reset) openStockScreen();
     else render();
@@ -233,8 +250,7 @@ function sell(id, type, delta) {
   if (!card) return;
   if (type === 'cash') card.cashQty = Math.max(0, (card.cashQty||0) + delta);
   else card.creditQty = Math.max(0, (card.creditQty||0) + delta);
-  if (typeof card.stock === 'number' && delta > 0) card.stock = Math.max(0, card.stock - delta);
-  else if (typeof card.stock === 'number') card.stock -= delta;
+  card.stock = (card.stock || 0) - delta;
   render();
 }
 
@@ -294,10 +310,12 @@ function openStockScreen() {
 function saveStockScreen() {
   cards.forEach(function(c) {
     var el = document.getElementById('st-' + c.id);
-    if (el) {
+    if (el && el.value !== '') {
       var val = parseInt(el.value, 10);
-      c.stock = isNaN(val) ? 0 : val;
-      c.openingStock = c.stock;
+      if (!isNaN(val) && val > 0) {
+        c.stock = (c.stock || 0) + val;
+        c.openingStock = (c.openingStock || 0) + val;
+      }
     }
   });
   closeStockScreen();
@@ -349,11 +367,75 @@ function openReceiptScreen() {
   };
 }
 
+var productCodes = {
+  "1270": "מכונת המזל",
+  "1282": "בורסה",
+  "1284": "קאש",
+  "1295": "מלכת הלבבות",
+  "1304": "קזינו",
+  "1306": "אס=פרס",
+  "1310": "כספת",
+  "1314": "כדורסל",
+  "1317": "בלאק ג'ק",
+  "1318": "רולטה"
+};
+
+function parseReceiptText(text) {
+  var found = {};
+  var qtyPattern = /(\d{2,3})\/0+/g;
+  var match;
+  var textClean = text.replace(/\s+/g, ' ');
+  while ((match = qtyPattern.exec(text)) !== null) {
+    var qty = parseInt(match[1], 10);
+    if (qty < 10 || qty > 200) continue;
+    var context = text.substring(Math.max(0, match.index - 50), match.index + 50);
+    var cardName = null;
+    for (var code in productCodes) {
+      if (context.indexOf(code) >= 0) {
+        cardName = productCodes[code];
+        break;
+      }
+    }
+    if (cardName) {
+      found[cardName] = (found[cardName] || 0) + qty;
+    }
+  }
+  var box = document.getElementById('receiptInputs');
+  var keys = Object.keys(found);
+  box.innerHTML = '';
+  if (keys.length > 0) {
+    box.innerHTML = '<p style="font-weight:600; margin-bottom:8px; color:#2e7d32;">נמצאו ' + keys.length + ' סוגי כרטיסים:</p>';
+    keys.forEach(function(name) {
+      var card = cards.find(function(c) { return c.name === name; });
+      if (card) {
+        box.innerHTML += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="flex:1;">' + name + '</span><input type="number" id="rc-' + card.id + '" value="' + found[name] + '" style="width:70px;margin:0;"></div>';
+      }
+    });
+  } else {
+    box.innerHTML = '<p style="color:#666; font-size:0.8rem; margin-bottom:8px;">לא זוהה. הזן ידנית:</p>';
+  }
+  cards.forEach(function(c) {
+    if (!document.getElementById('rc-' + c.id)) {
+      box.innerHTML += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="flex:1;">' + c.name + '</span><input type="number" id="rc-' + c.id + '" value="" placeholder="0" style="width:70px;margin:0;"></div>';
+    }
+  });
+}
+
+function showManualInputs() {
+  var box = document.getElementById('receiptInputs');
+  cards.forEach(function(c) {
+    if (!document.getElementById('rc-' + c.id)) {
+      box.innerHTML += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;"><span style="flex:1;">' + c.name + '</span><input type="number" id="rc-' + c.id + '" value="" placeholder="0" style="width:70px;margin:0;"></div>';
+    }
+  });
+}
+
 function closeReceiptScreen() {
   document.getElementById('receiptModal').style.display = 'none';
 }
 
 function addFromReceipt() {
+  var updated = 0;
   cards.forEach(function(c) {
     var el = document.getElementById('rc-' + c.id);
     if (el) {
@@ -361,12 +443,14 @@ function addFromReceipt() {
       if (!isNaN(val) && val > 0) {
         c.stock = (c.stock || 0) + val;
         c.openingStock = (c.openingStock || 0) + val;
+        updated++;
       }
     }
   });
+  saveCards();
   closeReceiptScreen();
   render();
-  alert('המלאי עודכן לפי הקבלה');
+  alert('עודכנו ' + updated + ' כרטיסים');
 }
 
 function closeConfirmReset() {
