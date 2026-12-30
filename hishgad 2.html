@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="חישגד">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d47a1">
+<title>Eli Aseraf PAIS</title>
+<link rel="manifest" href="manifest.json">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f0f2f5; color: #1a1a1a; padding: 12px; max-width: 500px; margin: 0 auto; }
+h1 { text-align: center; font-size: 1.3rem; margin-bottom: 4px; color: #0d47a1; }
+.subtitle { text-align: center; font-size: 0.8rem; color: #666; margin-bottom: 10px; }
+.shift-info { text-align: center; background: #e3f2fd; color: #1565c0; padding: 8px; border-radius: 8px; margin-bottom: 10px; font-size: 0.9rem; font-weight: 500; }
+.cash-box { background: #e8f5e9; border: 2px solid #2e7d32; border-radius: 12px; padding: 12px; margin-bottom: 10px; text-align: center; }
+.cash-box .amount { font-size: 1.7rem; font-weight: bold; color: #2e7d32; }
+.summary { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.summary-row { display: flex; justify-content: space-between; margin: 3px 0; font-size: 0.92rem; }
+.cash { color: #2e7d32; font-weight: bold; }
+.credit { color: #f57c00; }
+.card { background: #fff; border-radius: 12px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.card-name { font-weight: 600; }
+.stock-badge { background: #e8f5e9; color: #2e7d32; padding: 2px 8px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; }
+.stock-low { background: #fff3e0; color: #ef6c00; }
+.stock-out { background: #ffebee; color: #c62828; }
+.stats { font-size: 0.85rem; color: #555; margin-bottom: 8px; }
+.buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+button { border: none; border-radius: 8px; padding: 9px 12px; font-size: 0.9rem; cursor: pointer; font-weight: 500; }
+.btn-cash { background: #2e7d32; color: white; }
+.btn-credit { background: #f57c00; color: white; }
+.btn-stock { background: #0277bd; color: white; }
+.btn-undo { background: #eee; color: #333; }
+.btn-danger { background: #d32f2f; color: white; }
+.btn-small { padding: 6px 9px; font-size: 0.8rem; }
+.top-actions { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.top-actions button { flex: 1; min-width: 100px; }
+.modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); z-index: 9999; align-items: center; justify-content: center; }
+.modal-box { background: white; padding: 18px; border-radius: 14px; width: 90%; max-width: 380px; max-height: 85vh; overflow: auto; }
+label { font-size: 0.85rem; display: block; margin-bottom: 4px; }
+input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 1rem; }
+</style>
+</head>
+<body>
+<h1>Eli Aseraf PAIS</h1>
+<div class="subtitle">מעקב מכירות ומלאי חישגד • גרסה 2.1</div>
+<div id="shiftInfo" class="shift-info" style="display:none;"></div>
+
+<div class="cash-box">
+  <div style="font-size:0.82rem; color:#2e7d32;">מזומן שצריך להיות בקופת החישגד</div>
+  <div class="amount" id="cashDrawer">0 ₪</div>
+</div>
+
+<div class="summary">
+  <div class="summary-row">סה"כ נמכרו: <strong id="totalQty">0</strong></div>
+  <div class="summary-row">סה"כ כסף: <strong id="totalMoney">0 ₪</strong></div>
+  <div class="summary-row">מזומן: <strong class="cash" id="cashTotal">0 ₪</strong></div>
+  <div class="summary-row">אשראי: <strong class="credit" id="creditTotal">0 ₪</strong></div>
+  <div class="summary-row" style="border-top:1px solid #eee; padding-top:5px; margin-top:5px;">מלאי כולל: <strong id="totalStock">0</strong></div>
+  <div class="summary-row">שווי מלאי: <strong id="stockValue">0 ₪</strong></div>
+</div>
+
+<div class="top-actions">
+  <button class="btn-stock" onclick="openStockScreen()">עדכון מלאי</button>
+  <button class="btn-undo" onclick="exportShift()">ייצא דוח</button>
+</div>
+
+<div id="cardsContainer"></div>
+
+<button id="resetBtn" style="width:100%; background:#d32f2f; color:white; padding:14px; border:none; border-radius:8px; font-size:1rem; margin-top:10px; font-weight:bold;">
+  אפס מלאי
+</button>
+
+<!-- Start Shift Modal -->
+<div id="startModal" class="modal" style="display:flex;">
+  <div class="modal-box">
+    <h3 style="margin-bottom:12px; text-align:center;">פתיחת משמרת</h3>
+    <label>שם העובד</label>
+    <input type="text" id="empName" placeholder="הכנס שם">
+    <label>משמרת</label>
+    <select id="shiftSelect">
+      <option value="בוקר">משמרת בוקר</option>
+      <option value="ערב">משמרת ערב</option>
+    </select>
+    <button class="btn-stock" style="width:100%;" onclick="startShift()">התחל משמרת</button>
+  </div>
+</div>
+
+<!-- Confirm Reset Modal -->
+<div id="confirmResetModal" class="modal">
+  <div class="modal-box" style="text-align:center;">
+    <h3 style="margin-bottom:12px;">איפוס מלאי</h3>
+    <p style="margin-bottom:16px;">האם אתה בטוח שברצונך לאפס את המלאי?<br>יישלח דוח ואז המלאי יתאפס.</p>
+    <button class="btn-danger" style="width:100%; margin-bottom:8px;" onclick="doReset()">כן, אפס ושלח דוח</button>
+    <button class="btn-undo" style="width:100%;" onclick="closeConfirmReset()">לא, בטל</button>
+  </div>
+</div>
+<div id="stockModal" class="modal">
+  <div class="modal-box">
+    <h3 style="margin-bottom:8px;">אישור / עדכון מלאי</h3>
+    <p style="font-size:0.82rem; color:#666; margin-bottom:10px;">אשר את הספירה או עדכן כמויות</p>
+    <div id="stockInputs"></div>
+    <button class="btn-stock" style="width:100%; margin-top:8px;" onclick="saveStockScreen()">אשר מלאי והתחל</button>
+    <button class="btn-undo" style="width:100%; margin-top:6px;" onclick="closeStockScreen()">סגור</button>
+  </div>
+</div>
+
+<script>
+// Test function at the top
+function testReset() {
+  alert('הכפתור עובד!');
+  if (confirm('לאפס מלאי?')) {
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].stock = 0;
+      cards[i].openingStock = 0;
+    }
+    localStorage.setItem('eliPaisCards', JSON.stringify(cards));
+    render();
+    alert('אופס!');
+  }
+}
+
+const DEFAULT_CARDS = [
+  { id: 1, name: "מכונת המזל", price: 40, pkgSize: 50 },
+  { id: 2, name: "בורסה", price: 10, pkgSize: 100 },
+  { id: 3, name: "קאש", price: 20, pkgSize: 100 },
+  { id: 4, name: "מלכת הלבבות", price: 50, pkgSize: 40 },
+  { id: 5, name: "קזינו", price: 15, pkgSize: 100 },
+  { id: 6, name: "אס=פרס", price: 50, pkgSize: 40 },
+  { id: 7, name: "כספת", price: 25, pkgSize: 80 },
+  { id: 8, name: "כדורסל", price: 10, pkgSize: 100 },
+  { id: 9, name: "בלאק ג'ק", price: 20, pkgSize: 100 },
+  { id: 10, name: "רולטה", price: 50, pkgSize: 40 }
+];
+
+let cards = JSON.parse(localStorage.getItem('eliPaisCards')) || DEFAULT_CARDS.map(c => ({
+  ...c, stock: 0, openingStock: 0, cashQty: 0, creditQty: 0
+}));
+
+let shiftData = JSON.parse(localStorage.getItem('eliPaisShift')) || null;
+
+function saveCards() {
+  localStorage.setItem('eliPaisCards', JSON.stringify(cards));
+}
+
+function startShift() {
+  var nameEl = document.getElementById('empName');
+  var shiftEl = document.getElementById('shiftSelect');
+  var name = nameEl ? nameEl.value.trim() : '';
+  var shift = shiftEl ? shiftEl.value : 'בוקר';
+  if (!name) { 
+    alert('יש להזין שם עובד'); 
+    return; 
+  }
+  var now = new Date();
+  shiftData = {
+    name: name,
+    shift: shift,
+    start: now.toLocaleString('he-IL')
+  };
+  try { localStorage.setItem('eliPaisShift', JSON.stringify(shiftData)); } catch(e) {}
+  var modal = document.getElementById('startModal');
+  if (modal) modal.style.display = 'none';
+  updateShiftInfo();
+  openStockScreen();
+}
+
+function updateShiftInfo() {
+  const el = document.getElementById('shiftInfo');
+  if (shiftData && shiftData.name) {
+    el.textContent = `${shiftData.name} • משמרת ${shiftData.shift} • ${shiftData.start}`;
+    el.style.display = 'block';
+  }
+}
+
+function render() {
+  const container = document.getElementById('cardsContainer');
+  container.innerHTML = '';
+  let totalQty = 0, totalMoney = 0, cashMoney = 0, creditMoney = 0, totalStock = 0, stockValue = 0;
+
+  cards.forEach(card => {
+    const qty = (card.cashQty || 0) + (card.creditQty || 0);
+    const money = qty * card.price;
+    totalQty += qty;
+    totalMoney += money;
+    cashMoney += (card.cashQty || 0) * card.price;
+    creditMoney += (card.creditQty || 0) * card.price;
+    totalStock += Number(card.stock) || 0;
+    stockValue += (Number(card.stock) || 0) * card.price;
+
+    let badge = 'stock-badge';
+    if ((card.stock || 0) <= 0) badge += ' stock-out';
+    else if ((card.stock || 0) < 20) badge += ' stock-low';
+
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `
+      <div class="card-header">
+        <span class="card-name">${card.name}</span>
+        <div style="text-align:left;">
+          <div style="font-size:0.82rem; color:#1565c0;">${card.price} ₪</div>
+          <div class="${badge}">מלאי: ${card.stock || 0}</div>
+        </div>
+      </div>
+      <div class="stats">נמכרו: <b>${qty}</b> | סה"כ: <b>${money} ₪</b><br>מזומן: ${card.cashQty||0} | אשראי: ${card.creditQty||0}</div>
+      <div class="buttons">
+        <button class="btn-cash" onclick="sell(${card.id},'cash',1)">+1 מזומן</button>
+        <button class="btn-credit" onclick="sell(${card.id},'credit',1)">+1 אשראי</button>
+        <button class="btn-undo btn-small" onclick="sell(${card.id},'cash',-1)">-1</button>
+        <button class="btn-stock btn-small" onclick="addPackage(${card.id})">+חבילה</button>
+      </div>`;
+    container.appendChild(div);
+  });
+
+  document.getElementById('totalQty').textContent = totalQty;
+  document.getElementById('totalMoney').textContent = totalMoney + ' ₪';
+  document.getElementById('cashTotal').textContent = cashMoney + ' ₪';
+  document.getElementById('cashDrawer').textContent = cashMoney + ' ₪';
+  document.getElementById('creditTotal').textContent = creditMoney + ' ₪';
+  document.getElementById('totalStock').textContent = totalStock;
+  document.getElementById('stockValue').textContent = stockValue + ' ₪';
+  console.log('Stock total:', totalStock, 'Value:', stockValue);
+  saveCards();
+}
+
+function sell(id, type, delta) {
+  const card = cards.find(c => c.id === id);
+  if (!card) return;
+  if (type === 'cash') card.cashQty = Math.max(0, (card.cashQty||0) + delta);
+  else card.creditQty = Math.max(0, (card.creditQty||0) + delta);
+  if (typeof card.stock === 'number' && delta > 0) card.stock = Math.max(0, card.stock - delta);
+  else if (typeof card.stock === 'number') card.stock -= delta;
+  render();
+}
+
+function addPackage(id) {
+  const card = cards.find(c => c.id === id);
+  if (!card) return;
+  var n = card.pkgSize || 50;
+  card.stock = (card.stock || 0) + n;
+  card.openingStock = (card.openingStock || 0) + n;
+  render();
+}
+
+function openStockScreen() {
+  const box = document.getElementById('stockInputs');
+  box.innerHTML = '';
+  cards.forEach(c => {
+    box.innerHTML += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <span style="flex:1;">${c.name}</span>
+      <input type="number" id="st-${c.id}" value="" placeholder="0" min="0" style="width:70px;margin:0;">
+    </div>`;
+  });
+  document.getElementById('stockModal').style.display = 'flex';
+}
+
+function saveStockScreen() {
+  cards.forEach(c => {
+    const el = document.getElementById('st-' + c.id);
+    if (el) {
+      const val = parseInt(el.value, 10);
+      c.stock = isNaN(val) ? 0 : val;
+      c.openingStock = c.stock;
+    }
+  });
+  closeStockScreen();
+  render();
+}
+
+function closeStockScreen() {
+  document.getElementById('stockModal').style.display = 'none';
+}
+
+function resetSales() {
+  if (!confirm('לאפס את המכירות של המשמרת הנוכחית? (המלאי יישאר)')) return;
+  cards.forEach(c => { c.cashQty = 0; c.creditQty = 0; });
+  render();
+}
+
+function resetStock() {
+  alert('לוחץ על איפוס מלאי...');
+  var ok = confirm('האם אתה בטוח שברצונך לאפס את המלאי ל-0?');
+  if (!ok) {
+    alert('האיפוס בוטל');
+    return;
+  }
+
+  for (var i = 0; i < cards.length; i++) {
+    cards[i].stock = 0;
+    cards[i].openingStock = 0;
+  }
+  localStorage.setItem('eliPaisCards', JSON.stringify(cards));
+  render();
+  alert('המלאי אופס בהצלחה!');
+}
+
+function exportShift() {
+  if (!shiftData || !shiftData.name) { alert('אין משמרת פעילה'); return; }
+  sendTableImage(false);
+}
+
+function doReset() {
+  closeConfirmReset();
+  sendTableImage(true);
+  setTimeout(function() {
+    for (var i = 0; i < cards.length; i++) {
+      cards[i].stock = 0;
+      cards[i].openingStock = 0;
+      cards[i].cashQty = 0;
+      cards[i].creditQty = 0;
+    }
+    localStorage.setItem('eliPaisCards', JSON.stringify(cards));
+    render();
+  }, 600);
+}
+
+function sendTableImage(isReset) {
+  var canvas = document.createElement('canvas');
+  var ctx = canvas.getContext('2d');
+  canvas.width = 900;
+  canvas.height = 280 + cards.length * 36;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Right-align text
+  ctx.textAlign = 'right';
+  ctx.direction = 'rtl';
+
+  // Header
+  ctx.fillStyle = '#0d47a1';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('דוח משמרת - Eli Aseraf PAIS', canvas.width - 20, 35);
+  ctx.font = '16px Arial';
+  ctx.fillStyle = '#333';
+  ctx.fillText('עובד: ' + shiftData.name + ' | משמרת: ' + shiftData.shift, canvas.width - 20, 60);
+  ctx.fillText('פתיחה: ' + shiftData.start, canvas.width - 20, 82);
+  if (isReset) {
+    ctx.fillStyle = '#d32f2f';
+    ctx.fillText('*** איפוס מלאי ***', 200, 82);
+  }
+
+  // Calculate totals
+  var totalCash = 0, totalCredit = 0, totalSold = 0, totalMoney = 0, totalStock = 0, stockValue = 0;
+  cards.forEach(function(c) {
+    totalCash += (c.cashQty||0) * c.price;
+    totalCredit += (c.creditQty||0) * c.price;
+    totalSold += (c.cashQty||0) + (c.creditQty||0);
+    totalMoney += ((c.cashQty||0) + (c.creditQty||0)) * c.price;
+    totalStock += Number(c.stock) || 0;
+    stockValue += (Number(c.stock) || 0) * c.price;
+  });
+
+  // Table header
+  var y = 120;
+  ctx.fillStyle = '#e3f2fd';
+  ctx.fillRect(10, y - 22, 880, 30);
+  ctx.fillStyle = '#0d47a1';
+  ctx.font = 'bold 14px Arial';
+  var cols = ['אשראי', 'מזומן', 'נוכחי', 'נמכרו', 'פתיחה', 'מחיר', 'כרטיס'];
+  var xPos = [80, 160, 250, 340, 430, 520, 860];
+  for (var i = 0; i < cols.length; i++) {
+    ctx.fillText(cols[i], xPos[i], y);
+  }
+
+  // Rows
+  ctx.font = '14px Arial';
+  cards.forEach(function(c, idx) {
+    y += 32;
+    if (idx % 2 === 0) {
+      ctx.fillStyle = '#f5f5f5';
+      ctx.fillRect(10, y - 20, 880, 30);
+    }
+    ctx.fillStyle = '#222';
+    var sold = (c.cashQty||0) + (c.creditQty||0);
+    var open = c.openingStock || 0;
+    var vals = [c.creditQty||0, c.cashQty||0, c.stock||0, sold, open, c.price, c.name];
+    for (var j = 0; j < vals.length; j++) {
+      ctx.fillText(String(vals[j]), xPos[j], y);
+    }
+  });
+
+  // Totals
+  y += 45;
+  ctx.font = 'bold 16px Arial';
+  ctx.fillStyle = '#1565c0';
+  ctx.fillText('סה"כ נמכרו: ' + totalSold, canvas.width - 20, y);
+  y += 26;
+  ctx.fillText('סה"כ כסף: ' + totalMoney + ' ₪', canvas.width - 20, y);
+  y += 26;
+  ctx.fillStyle = '#2e7d32';
+  ctx.fillText('סה"כ מזומן: ' + totalCash + ' ₪', canvas.width - 20, y);
+  y += 26;
+  ctx.fillStyle = '#f57c00';
+  ctx.fillText('סה"כ אשראי: ' + totalCredit + ' ₪', canvas.width - 20, y);
+  y += 26;
+  ctx.fillStyle = '#333';
+  ctx.fillText('מלאי כולל: ' + totalStock, canvas.width - 20, y);
+  y += 26;
+  ctx.fillText('שווי מלאי: ' + stockValue + ' ₪', canvas.width - 20, y);
+
+  canvas.toBlob(function(blob) {
+    var file = new File([blob], 'דוח_משמרת.png', { type: 'image/png' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'דוח משמרת' }).catch(function() {
+        downloadImage(canvas);
+      });
+    } else {
+      downloadImage(canvas);
+    }
+  });
+}
+
+function downloadImage(canvas) {
+  var a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'דוח_משמרת.png';
+  a.click();
+}
+
+function openWhatsApp(text) {
+  const phone = '972549995807';
+  const url = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
+  window.location.href = url;
+}
+
+function buildReport(isReset) {
+  let lines = [];
+  lines.push('דוח משמרת - Eli Aseraf PAIS');
+  lines.push('עובד: ' + shiftData.name + ' | משמרת: ' + shiftData.shift);
+  lines.push('פתיחה: ' + shiftData.start);
+  lines.push('ייצוא: ' + new Date().toLocaleString('he-IL'));
+  if (isReset) lines.push('*** איפוס מלאי ***');
+  lines.push('');
+  lines.push('מזומן בקופה: ' + document.getElementById('cashDrawer').textContent);
+  lines.push('');
+  lines.push('כרטיס | מחיר | פתיחה | נמכרו | נוכחי | מזומן | אשראי');
+  lines.push('-----------------------------------------------');
+  cards.forEach(function(c) {
+    var sold = (c.cashQty||0) + (c.creditQty||0);
+    var open = c.openingStock || 0;
+    lines.push(c.name + ' | ' + c.price + ' | ' + open + ' | ' + sold + ' | ' + (c.stock||0) + ' | ' + (c.cashQty||0) + ' | ' + (c.creditQty||0));
+  });
+  return lines.join('\n');
+}
+
+// Init
+if (shiftData && shiftData.name) {
+  document.getElementById('startModal').style.display = 'none';
+  updateShiftInfo();
+}
+render();
+
+// Attach reset button after page loads
+document.getElementById('resetBtn').addEventListener('click', function() {
+  var modal = document.getElementById('confirmResetModal');
+  if (modal) {
+    modal.style.display = 'flex';
+    modal.style.zIndex = '9999';
+  } else {
+    // Fallback
+    if (confirm('לאפס מלאי ולשלוח דוח?')) doReset();
+  }
+});
+
+function closeConfirmReset() {
+  document.getElementById('confirmResetModal').style.display = 'none';
+}
+</script>
+</body>
+</html>
