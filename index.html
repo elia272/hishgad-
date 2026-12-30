@@ -85,7 +85,7 @@ input, select { width: 100%; padding: 10px; margin: 6px 0; border: 1px solid #dd
       <option value="בוקר">משמרת בוקר</option>
       <option value="ערב">משמרת ערב</option>
     </select>
-    <button class="btn-stock" style="width:100%; margin-top:8px;" onclick="startShift()">התחל משמרת</button>
+    <button class="btn-stock" style="width:100%; margin-top:8px;" onclick="askReset()">התחל משמרת</button>
   </div>
 </div>
 
@@ -151,16 +151,35 @@ function saveCards() {
   localStorage.setItem('eliPaisCards', JSON.stringify(cards));
 }
 
-function startShift() {
+function askReset() {
+  var name = document.getElementById('empName').value.trim();
+  if (!name) { alert('יש להזין שם עובד'); return; }
+  if (confirm('לאפס מלאי ולהתחיל משמרת חדשה?\n\nכן = איפוס מלאי\nלא = המשך עם מלאי קיים')) {
+    startShift(true);
+  } else {
+    startShift(false);
+  }
+}
+
+function startShift(reset) {
   try {
     var name = document.getElementById('empName').value.trim();
     var shift = document.getElementById('shiftSelect').value;
-    if (!name) { alert('יש להזין שם עובד'); return; }
     shiftData = { name: name, shift: shift, start: new Date().toLocaleString('he-IL') };
     localStorage.setItem('eliPaisShift', JSON.stringify(shiftData));
+    if (reset) {
+      cards.forEach(function(c) {
+        c.stock = 0;
+        c.openingStock = 0;
+        c.cashQty = 0;
+        c.creditQty = 0;
+      });
+      saveCards();
+    }
     document.getElementById('startModal').style.display = 'none';
     updateShiftInfo();
-    openStockScreen();
+    if (reset) openStockScreen();
+    else render();
   } catch(e) {
     alert('שגיאה: ' + e.message);
   }
@@ -423,7 +442,6 @@ function sendTableImage(isReset) {
 }
 
 if (shiftData && shiftData.name) {
-  document.getElementById('startModal').style.display = 'none';
   updateShiftInfo();
 }
 render();
